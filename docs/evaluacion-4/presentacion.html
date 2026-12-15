@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#102b28">
+    <title>FarmaGestión | Evaluación 4</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f3f7f4;
+        --muted: #bac8c1;
+        --panel: #183a35;
+        --mint: #72dfb0;
+        --yellow: #f5cf62;
+        --red: #ff7777;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        background: #102b28;
+        color: var(--ink);
+        font: 18px/1.5 "Segoe UI", Arial, sans-serif;
+      }
+
+      main { min-height: 100vh; }
+
+      .slide {
+        display: none;
+        min-height: 100vh;
+        padding: clamp(28px, 6vw, 88px);
+        align-content: center;
+        gap: 22px;
+        background:
+          radial-gradient(ellipse at 86% 13%, #255c4d 0, transparent 38%),
+          linear-gradient(135deg, #102b28, #153a34);
+      }
+
+      .slide.active { display: grid; }
+
+      .eyebrow {
+        color: var(--mint);
+        font-size: .82rem;
+        font-weight: 800;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+      }
+
+      h1, h2, p { margin: 0; }
+      h1 { max-width: 1000px; font-size: clamp(2.7rem, 7vw, 6.5rem); line-height: 1.02; }
+      h2 { font-size: clamp(2rem, 4vw, 4rem); line-height: 1.1; }
+      p, li { color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.45rem); }
+      ul { display: grid; gap: 12px; margin: 0; padding-left: 1.2em; }
+      strong { color: var(--ink); }
+      .accent { color: var(--mint); }
+      .small { font-size: .9rem; }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        min-height: 130px;
+        padding: 22px;
+        border: 1px solid #ffffff20;
+        border-radius: 20px;
+        background: #183a35e8;
+      }
+
+      .card h3 { margin: 0 0 8px; color: var(--ink); font-size: 1.15rem; }
+      .card p { font-size: 1rem; }
+      .metric { color: var(--mint); font-size: clamp(2.5rem, 6vw, 5rem); font-weight: 850; line-height: 1; }
+
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: stretch;
+        gap: 12px;
+      }
+
+      .step {
+        padding: 20px;
+        border-radius: 16px;
+        background: var(--panel);
+        font-weight: 750;
+      }
+
+      .light {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 1.3rem;
+        font-weight: 800;
+      }
+
+      .dot { width: 18px; height: 18px; border-radius: 50%; }
+      .yellow { color: var(--yellow); }
+      .yellow .dot { background: var(--yellow); box-shadow: 0 0 22px #f5cf6280; }
+      .red { color: var(--red); }
+      .red .dot { background: var(--red); box-shadow: 0 0 22px #ff777780; }
+
+      .note {
+        max-width: 1000px;
+        padding: 14px 18px;
+        border-left: 4px solid var(--yellow);
+        border-radius: 8px;
+        background: #ffffff0b;
+        color: var(--muted);
+        font-size: .92rem;
+      }
+
+      .controls {
+        position: fixed;
+        right: 24px;
+        bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px;
+        border: 1px solid #ffffff25;
+        border-radius: 14px;
+        background: #102b28e8;
+      }
+
+      button {
+        min-width: 44px;
+        min-height: 42px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--panel);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+      }
+
+      button:hover, button:focus-visible { outline: 2px solid var(--mint); }
+      #counter { min-width: 64px; color: var(--muted); text-align: center; }
+
+      @media (max-width: 700px) {
+        .flow { grid-template-columns: 1fr; }
+        .slide { min-height: 100svh; padding-bottom: 90px; }
+      }
+
+      @media print {
+        .slide { display: grid !important; min-height: 100vh; break-after: page; }
+        .controls { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="Presentación de FarmaGestión">
+      <section class="slide active" aria-label="Diapositiva 1">
+        <span class="eyebrow">Proyecto integrado · Evaluación 4</span>
+        <h1>Farma<span class="accent">Gestión</span></h1>
+        <p>Sistema web para la operación comercial de una farmacia privada</p>
+        <p class="small">MVP académico local · Evidencia real, límites claros</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 2">
+        <span class="eyebrow">01 · Problema del informe</span>
+        <h2>Una operación que necesita <span class="accent">integración y control</span></h2>
+        <div class="grid">
+          <article class="card"><h3>Operación comercial</h3><p>POS, compras, caja e inventario por bodega, vitrina, lote y vencimiento.</p></article>
+          <article class="card"><h3>Productos regulados</h3><p>El informe propone trazabilidad ISP y control de recetas con saldos.</p></article>
+          <article class="card"><h3>Integraciones</h3><p>También propone DTE/SII, convenios, Cenabast y reportes exportables.</p></article>
+        </div>
+        <p class="note">Este es el diagnóstico formulado en el informe. No se cuenta con una medición cuantitativa del proceso de una farmacia real.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 3">
+        <span class="eyebrow">02 · Propuesta de valor del MVP</span>
+        <h2>Visibilidad desde el lote hasta la venta</h2>
+        <ul>
+          <li>Consultar stock por ubicación, lote y condición del producto.</li>
+          <li>Asignar lotes vigentes con criterio FEFO y señalar vencimientos.</li>
+          <li>Registrar ventas, caja y movimientos internos.</li>
+          <li>Clasificar productos por tipo para identificarlos en las pantallas.</li>
+          <li>Apoyar la operación; no se ha medido una reducción de mermas o tiempos.</li>
+        </ul>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 4">
+        <span class="eyebrow">03 · Componentes</span>
+        <h2>Una solución web por módulos</h2>
+        <div class="grid">
+          <article class="card"><h3>Frontend</h3><p>React · TypeScript · Vite</p></article>
+          <article class="card"><h3>API</h3><p>Node.js · Express · API REST modular · JWT</p></article>
+          <article class="card"><h3>Datos</h3><p>PostgreSQL · Prisma · ejecución local</p></article>
+          <article class="card"><h3>Control</h3><p>Roles, permisos y Libro ISP interno (folios, saldos y receta); sin conexión oficial ISP</p></article>
+        </div>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 5">
+        <span class="eyebrow">04 · Flujo de negocio</span>
+        <h2>Compra → inventario → venta</h2>
+        <div class="flow">
+          <div class="step">Recepción de compra</div>
+          <div class="step">Lote y vencimiento</div>
+          <div class="step">Stock por ubicación</div>
+          <div class="step">POS con FEFO</div>
+          <div class="step">Movimiento y reporte</div>
+        </div>
+        <p>La asignación de stock considera ubicaciones activas, incluida Bodega.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 6">
+        <span class="eyebrow">05 · Vencimientos</span>
+        <h2>La alerta guía una acción</h2>
+        <div class="grid">
+          <article class="card">
+            <div class="light yellow"><span class="dot"></span>Amarillo</div>
+            <p>El lote vence dentro de los próximos 30 días.</p>
+          </article>
+          <article class="card">
+            <div class="light red"><span class="dot"></span>Rojo</div>
+            <p>Lote vencido: se bloquea, se da de baja del stock y se audita.</p>
+          </article>
+        </div>
+        <p class="small">El backend procesa vencimientos al iniciar, en tarea programada y antes de consultas/ventas.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 7">
+        <span class="eyebrow">06 · Demostración</span>
+        <h2>Recorrido propuesto</h2>
+        <ol>
+          <li>Productos y clasificación.</li>
+          <li>Inventario, Bodega y alertas.</li>
+          <li>Caja y POS en una base aislada con datos de prueba.</li>
+          <li>Comprobante interno, historial y auditoría.</li>
+          <li>PDF de ventas y exportaciones Excel disponibles.</li>
+        </ol>
+        <p class="note">El recorrido de rutas se comprobó. La venta y la anulación se verificaron por API (62/62) y con una prueba automatizada en Chromium (Playwright, 1/1) sobre una base DEMO aislada; no hubo demo manual ni pruebas en otros navegadores. Probar solo en esa base: ventas, anulaciones y auditoría conservan historial.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 8">
+        <span class="eyebrow">07 · Evidencia técnica</span>
+        <h2>Validación reproducible</h2>
+        <div class="grid">
+          <article class="card"><div class="metric">39/39</div><p>Pruebas backend</p></article>
+          <article class="card"><div class="metric">12/12</div><p>Pruebas frontend</p></article>
+          <article class="card"><div class="metric">62/62</div><p>Verificaciones E2E de API en base aislada</p></article>
+          <article class="card"><div class="metric">1/1</div><p>Venta y anulación en Chromium (Playwright)</p></article>
+          <article class="card"><div class="metric">200</div><p>Health API con PostgreSQL conectado</p></article>
+        </div>
+        <p class="small">Evidencia de funcionamiento técnico; el flujo de navegador es automatizado y no hubo demo manual ni pruebas cross-browser. No equivale a impacto cuantificado en una farmacia.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 9">
+        <span class="eyebrow">08 · Continuidad</span>
+        <h2>Mantener y mejorar con evidencia</h2>
+        <ul>
+          <li>Diario: salud, alertas rojas e incidentes.</li>
+          <li>Semanal: vencimientos, stock crítico y permisos.</li>
+          <li>Por versión: pruebas, build, lint y smoke test.</li>
+          <li>Trimestral: restaurar respaldos y comprobar permisos.</li>
+        </ul>
+        <p class="small">Plan propuesto; todavía no acredita una rutina de operación ejecutada.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 10">
+        <span class="eyebrow">09 · Brecha con el informe inicial</span>
+        <h2>Lo construido y lo que sigue pendiente</h2>
+        <div class="grid">
+          <article class="card"><h3>Implementado en el MVP</h3><p>Catálogo, compras, stock por lote/ubicación, POS, caja, FEFO, alertas, Libro ISP interno (folios, saldos y receta) y reportes.</p></article>
+          <article class="card"><h3>Pendiente oficial</h3><p>DTE/SII, envío oficial ISP, módulo clínico de pacientes, convenios/Isapre externos, Cenabast y despliegue AWS.</p></article>
+        </div>
+        <p class="note">El informe proponía DTE e ISP en la Fase 1; convenios, saldos, Cenabast y exportaciones en la Fase 2. No se presentan como disponibles.</p>
+      </section>
+
+      <section class="slide" aria-label="Diapositiva 11">
+        <span class="eyebrow">10 · Cierre y defensa</span>
+        <h2>MVP local probado; evolución transparente</h2>
+        <div class="grid">
+          <article class="card"><h3>Implementado</h3><p>Operación comercial, trazabilidad y vencimientos.</p></article>
+          <article class="card"><h3>Pendiente</h3><p>AWS, DTE/SII, envío oficial ISP, convenios externos y Cenabast.</p></article>
+        </div>
+        <p>“La solución demuestra el flujo comercial local y deja explícito qué requiere una siguiente etapa.”</p>
+      </section>
+    </main>
+    <nav class="controls" aria-label="Controles de diapositiva">
+      <button id="previous" type="button" aria-label="Diapositiva anterior">←</button>
+      <span id="counter" aria-live="polite">1 / 11</span>
+      <button id="next" type="button" aria-label="Diapositiva siguiente">→</button>
+    </nav>
+    <script>
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const counter = document.getElementById("counter");
+      let current = 0;
+
+      const show = (index) => {
+        current = (index + slides.length) % slides.length;
+        slides.forEach((slide, position) => {
+          slide.classList.toggle("active", position === current);
+          slide.setAttribute("aria-hidden", String(position !== current));
+        });
+        counter.textContent = `${current + 1} / ${slides.length}`;
+      };
+
+      document.getElementById("previous").addEventListener("click", () => show(current - 1));
+      document.getElementById("next").addEventListener("click", () => show(current + 1));
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowRight" || event.key === " ") show(current + 1);
+        if (event.key === "ArrowLeft") show(current - 1);
+      });
+      show(0);
+    </script>
+  </body>
+</html>
