@@ -6,6 +6,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().min(1, "DATABASE_URL es obligatoria"),
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
+  AWS_REGION: z.string().default("us-east-1"),
+  S3_PRESCRIPTIONS_BUCKET: z.string().optional(),
 
   JWT_ACCESS_SECRET: z.string().min(32, "JWT_ACCESS_SECRET debe tener al menos 32 caracteres"),
   JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),

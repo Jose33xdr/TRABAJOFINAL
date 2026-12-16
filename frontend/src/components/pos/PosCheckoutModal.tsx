@@ -1,9 +1,12 @@
 import { AlertOctagon, CheckCircle2, FileText } from "lucide-react";
+import { useState } from "react";
 import { ActionModal, type ActionField } from "../ui/ActionModal";
 import type { FormValue, FormValuesMap } from "../../lib/formValidation";
 import "./pos.module.css";
 
-export type CheckoutValues = Record<string, string | number | boolean>;
+export type CheckoutValues = Record<string, string | number | boolean> & {
+  prescriptionFile?: File;
+};
 
 const isInvoice = (values: FormValuesMap) =>
   values.taxDocumentType === "INVOICE";
@@ -118,7 +121,7 @@ type Props = {
   hasSimple?: boolean;
   requiresCustomerRut?: boolean;
   onClose: () => void;
-  onSubmit: (values: CheckoutValues) => void | Promise<void>;
+  onSubmit: (values: CheckoutValues, prescriptionFile?: File) => void | Promise<void>;
 };
 
 export const PosCheckoutModal = ({
@@ -133,6 +136,8 @@ export const PosCheckoutModal = ({
   onClose,
   onSubmit,
 }: Props) => {
+  const [prescriptionFile, setPrescriptionFile] = useState<File | undefined>();
+
   const prescriptionFields: ActionField[] = hasRetained
     ? [
         {
@@ -224,6 +229,17 @@ export const PosCheckoutModal = ({
           Esta venta incluye medicamentos sujetos a control legal estricto.
           Es <strong>obligatorio haber solicitado y retenido físicamente la receta médica original</strong> en la farmacia antes de procesar el cobro y entregar los productos.
         </p>
+        <label>
+          Adjuntar respaldo digital (opcional: PDF, JPEG, PNG o WebP; máximo 10 MB)
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            disabled={busy}
+            onChange={(event) =>
+              setPrescriptionFile(event.currentTarget.files?.[0])
+            }
+          />
+        </label>
       </div>
     </div>
   ) : hasSimple ? (
@@ -263,7 +279,7 @@ export const PosCheckoutModal = ({
       busy={busy}
       error={error}
       onClose={onClose}
-      onSubmit={onSubmit}
+      onSubmit={(values) => onSubmit(values, prescriptionFile)}
     />
   );
 };

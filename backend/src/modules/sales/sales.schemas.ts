@@ -97,6 +97,7 @@ const prescriptionInputSchema = z
     prescriberRut: optionalRutSchema,
     issuedAt: z.iso.date().transform((date) => new Date(`${date}T00:00:00.000Z`)),
     notes: z.string().trim().max(500).optional().nullable(),
+    documentKey: z.string().trim().max(500).optional().nullable(),
   })
   .superRefine((prescription, context) => {
     if (prescription.format === "DIGITAL" && !prescription.code) {

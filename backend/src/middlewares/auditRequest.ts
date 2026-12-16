@@ -231,13 +231,18 @@ export const auditRequest = (
   }) as Response["json"];
 
   res.on("finish", () => {
+    const isPrescriptionDocumentRead =
+      auditContext.method === "GET" &&
+      auditContext.path.toLowerCase().includes("/prescription-document");
     const isExportGet =
       auditContext.method === "GET" &&
       (/\.(xlsx|pdf|csv)$/i.test(auditContext.path) ||
         /\/export(\/|$)/i.test(auditContext.path));
 
     if (
-      (auditContext.method === "GET" && !isExportGet) ||
+      (auditContext.method === "GET" &&
+        !isExportGet &&
+        !isPrescriptionDocumentRead) ||
       auditContext.method === "HEAD" ||
       auditContext.method === "OPTIONS"
     ) {

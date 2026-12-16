@@ -476,6 +476,15 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
 
     let prescriptionId: string | null = null;
     if (hasRetainedItems && input.prescription) {
+      if (
+        input.prescription.documentKey &&
+        !input.prescription.documentKey.startsWith(
+          `prescriptions/${sellerId}/`,
+        )
+      ) {
+        throw new ApiError(403, "El archivo de receta no pertenece al usuario autenticado");
+      }
+
       if (input.prescription.code) {
         const existingPrescription = await tx.prescription.findUnique({
           where: { code: input.prescription.code },
@@ -519,6 +528,7 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
           issuedAt,
           expiresAt,
           notes: input.prescription.notes ?? null,
+          documentUrl: input.prescription.documentKey ?? null,
           items: {
             create: Array.from(retainedByProduct.entries()).map(
               ([productId, quantity]) => ({

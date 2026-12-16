@@ -159,6 +159,21 @@ tener esos permisos, el middleware `authenticate` rechaza cualquier
 | `/api/reports` | Reportes, exportaciones y bitácora |
 | `/api/settings` | Configuración general |
 
+### Respaldo de recetas en S3
+
+Configura `AWS_REGION` y `S3_PRESCRIPTIONS_BUCKET` en el backend. El entorno de
+ejecución necesita un rol IAM con `s3:PutObject` limitado a `prescriptions/*`;
+no configures claves AWS en el frontend. El endpoint autenticado
+`POST /api/sales/prescription-document` acepta un campo multipart `file`
+(máximo 10 MB). En el POS el respaldo es opcional y queda asociado al registro
+de receta de la venta. Si S3 no está configurado, la venta sin archivo sigue
+funcionando y los intentos de carga reciben un error explícito.
+
+Las imágenes se decodifican y re-encodean a PNG para eliminar metadatos. Los
+PDF se parsean y guardan de nuevo sin formularios, anotaciones, acciones
+interactivas ni archivos incrustados. Esta limpieza no sustituye un escáner de
+malware.
+
 ### Productos: campos esenciales
 
 La creación/edición desde el catálogo permite clasificar el producto con:

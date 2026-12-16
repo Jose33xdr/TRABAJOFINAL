@@ -474,7 +474,7 @@ export const PosPage = () => {
     [customerRut],
   );
 
-  const checkout = async (values: CheckoutValues) => {
+  const checkout = async (values: CheckoutValues, prescriptionFile?: File) => {
     if (!openCash) {
       setError("Debes abrir una caja antes de cobrar.");
       return;
@@ -614,6 +614,18 @@ export const PosPage = () => {
     let receipt: SaleReceiptData | null = null;
     const succeeded = await runApiAction(
       async () => {
+        let prescriptionDocumentKey: string | null = null;
+        if (retainedUnits > 0 && prescriptionFile) {
+          const formData = new FormData();
+          formData.append("file", prescriptionFile);
+          const uploadResponse = await api.post<{ documentKey: string }>(
+            "/sales/prescription-document",
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } },
+          );
+          prescriptionDocumentKey = uploadResponse.data.documentKey;
+        }
+
         const response = await api.post<CheckoutResponse>("/sales/checkout", {
           code: `VTA-${Date.now()}`,
           cashSessionId: openCash.id,
@@ -636,6 +648,7 @@ export const PosPage = () => {
                   patientName: prescriptionPatientName,
                   prescriberName: prescriptionPrescriberName,
                   prescriberRut: prescriptionPrescriberRut,
+                  documentKey: prescriptionDocumentKey,
                 },
               }
             : {}),
@@ -845,6 +858,7 @@ export const PosPage = () => {
       ) : null}
 
       <PosCheckoutModal
+        key={checkoutOpen ? "open" : "closed"}
         open={checkoutOpen}
         total={total}
         initialValues={checkoutInitialValues}
