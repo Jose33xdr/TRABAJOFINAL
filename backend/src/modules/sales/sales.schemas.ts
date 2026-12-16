@@ -49,44 +49,86 @@ const optionalRutSchema = z
   .nullable()
   .transform((value) => (value === "" ? null : value ?? null));
 
-const prescriptionInputSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(1, "El folio de la receta es obligatorio")
-    .max(80),
-  format: z.enum(["PHYSICAL", "DIGITAL"]).default("PHYSICAL"),
-  patientRut: z
-    .string()
-    .trim()
-    .min(3, "El RUT de quien retira/paciente es obligatorio")
-    .max(20)
-    .transform(normalizeRut)
-    .refine(validateRut, {
-      message:
-        "RUT de quien retira/paciente inválido (dígito verificador incorrecto)",
-    }),
-  patientName: z
-    .string()
-    .trim()
-    .min(2, "El nombre de quien retira/paciente es obligatorio")
-    .max(200),
-  prescriberName: z
-    .string()
-    .trim()
-    .min(2, "El nombre del prescriptor es obligatorio")
-    .max(200),
-  prescriberRut: optionalRutSchema,
-  prescriberLicense: z
-    .string()
-    .trim()
-    .max(80)
-    .optional()
-    .nullable()
-    .transform((value) => (value === "" ? null : value ?? null)),
-  issuedAt: z.coerce.date().optional(),
-  notes: z.string().trim().max(500).optional().nullable(),
-});
+const chileanDateKey = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
+
+const prescriptionInputSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .max(80)
+      .optional()
+      .nullable()
+      .transform((value) => {
+        const code = value?.trim() ?? "";
+        return !code || /^S\/N$/i.test(code) ? null : code;
+      }),
+    format: z.enum(["PHYSICAL", "DIGITAL"]),
+    patientRut: z
+      .string()
+      .trim()
+      .min(3, "El RUT de quien retira/paciente es obligatorio")
+      .max(20)
+      .transform(normalizeRut)
+      .refine(validateRut, {
+        message:
+          "RUT de quien retira/paciente inválido (dígito verificador incorrecto)",
+      }),
+    patientName: z
+      .string()
+      .trim()
+      .min(2, "El nombre de quien retira/paciente es obligatorio")
+      .max(200),
+    prescriberName: z
+      .string()
+      .trim()
+      .min(2, "El nombre del prescriptor es obligatorio")
+      .max(200),
+    prescriberRut: optionalRutSchema,
+    issuedAt: z.iso.date().transform((date) => new Date(`${date}T00:00:00.000Z`)),
+    notes: z.string().trim().max(500).optional().nullable(),
+  })
+  .superRefine((prescription, context) => {
+    if (prescription.format === "DIGITAL" && !prescription.code) {
+      context.addIssue({
+        code: "custom",
+        path: ["code"],
+        message: "El folio de la receta electrónica es obligatorio",
+      });
+    }
+
+    const issuedDate = prescription.issuedAt.toISOString().slice(0, 10);
+    const today = chileanDateKey(new Date());
+    if (issuedDate > today) {
+      context.addIssue({
+        code: "custom",
+        path: ["issuedAt"],
+        message: "La fecha de emisión de la receta no puede ser futura",
+      });
+      return;
+    }
+
+    const daysOld =
+      (Date.parse(`${today}T00:00:00.000Z`) - prescription.issuedAt.getTime()) /
+      86_400_000;
+    if (daysOld > 30) {
+      context.addIssue({
+        code: "custom",
+        path: ["issuedAt"],
+        message: "Receta vencida: supera los 30 días corridos de vigencia",
+      });
+    }
+  });
 
 export const checkoutSchema = z.object({
   code: z.string().trim().min(3).max(100),
@@ -120,6 +162,17 @@ export const checkoutSchema = z.object({
 
   validator: validatorSchema.optional().nullable(),
   prescription: prescriptionInputSchema.optional().nullable(),
+}).superRefine((input, context) => {
+  const hasRetainedItems = input.items.some(
+    (item) => item.saleCondition === "RETAINED",
+  );
+  if (hasRetainedItems && !input.prescription) {
+    context.addIssue({
+      code: "custom",
+      path: ["prescription"],
+      message: "Los datos de la receta son obligatorios para dispensar este medicamento",
+    });
+  }
 });
 
 export const salesQuerySchema = z.object({

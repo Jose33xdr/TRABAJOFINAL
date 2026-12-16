@@ -12,13 +12,15 @@ export const ResponsiveTable = <T,>({
   columns,
   rows,
   getKey,
+  className = "",
 }: {
   columns: TableColumn<T>[];
   rows: T[];
   getKey: (row: T) => string;
+  className?: string;
 }) => (
   <div className="table-shell">
-    <table className="data-table">
+    <table className={`data-table ${className}`}>
       <thead>
         <tr>
           {columns.map((column) => (

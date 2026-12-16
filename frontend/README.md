@@ -2,9 +2,13 @@
 
 SPA responsiva para la operación comercial de una farmacia privada. **No incluye
 gestión clínica**: no hay pacientes, médicos, laboratorios, recetas médicas ni
-fichas clínicas. Incluye un módulo interno de convenios con descuento y tope,
-que no es una integración con Isapre/Cenabast ni calcula copagos. Las ventas de
-mostrador no piden RUT ni datos personales.
+fichas clínicas. Incluye un catálogo referencial de instituciones de previsión
+y seguros de Chile. Los descuentos se administran por producto o categoría,
+con requisito de RUT y topes opcionales. La configuración inicial solicitada
+no acredita acuerdos comerciales reales: la farmacia debe verificar las
+condiciones antes de activar cada institución. El POS valida el formato del
+RUT, pero no verifica afiliación ni calcula copagos o integra proveedores
+externos.
 
 ## Stack
 
@@ -108,8 +112,11 @@ Flujo:
    actual. Solo se acepta si inició sesión como **Químico Farmacéutico** o
    **Administrador**; esa identidad queda registrada automáticamente como
    validadora.
-5. En el carrito se puede ingresar un descuento fijo en pesos por línea de
-   producto; no puede superar el total de esa línea y se descuenta del cobro.
+5. En el carrito se puede ingresar un descuento fijo en pesos por línea.
+   También se puede seleccionar un convenio: el POS cotiza las reglas que
+   coinciden con la categoría o producto, después de los descuentos manuales.
+   El RUT se valida por formato; en seguros, el saldo mensual de $20.000 por
+   RUT se vuelve a comprobar de forma transaccional al cobrar.
 6. Al cerrar la venta se descuenta stock por lote con **FEFO** desde las
    ubicaciones activas, incluida bodega, y se registra la operación en la
    bitácora interna de productos controlados; no es una

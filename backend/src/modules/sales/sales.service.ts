@@ -6,7 +6,10 @@ import { ApiError } from "../../utils/ApiError.js";
 import { getPagination, paginationMeta } from "../../utils/pagination.js";
 import { verifyPassword } from "../../utils/password.js";
 import { processExpiredBatches } from "../../services/expiration.service.js";
-import { calculateAgreementCoverage } from "../agreements/agreements.service.js";
+import {
+  calculateAgreementLineDiscounts,
+  getMonthlyAgreementDiscountUsed,
+} from "../agreements/agreements.service.js";
 import type {
   cancelSaleSchema,
   checkoutSchema,
@@ -297,6 +300,19 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
       throw new ApiError(409, "Debe existir una sesión de caja abierta");
     }
 
+    const agreement = input.agreementId
+      ? await tx.healthAgreement.findUnique({
+          where: { id: input.agreementId },
+          include: { productRules: true },
+        })
+      : null;
+    if (input.agreementId && !agreement) {
+      throw new ApiError(404, "Convenio de salud no encontrado");
+    }
+    if (agreement?.requiresRutValidation && !input.customerRut) {
+      throw new ApiError(400, "Este convenio requiere el RUT del cliente");
+    }
+
     type PreparedSaleItem = {
       productId: string;
       quantity: number;
@@ -308,6 +324,7 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
         name: string;
         salePrice: unknown;
         prescriptionType: PrescriptionType;
+        categoryId: string;
       };
       unitPrice: number;
       lineGross: number;
@@ -330,22 +347,23 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
 
       const unitPrice = asNumber(product.salePrice);
       const lineGross = roundMoney(unitPrice * item.quantity);
+      const itemDiscountAmount = item.discountAmount;
 
-      if (item.discountAmount > lineGross) {
+      if (itemDiscountAmount > lineGross) {
         throw new ApiError(
           400,
           `El descuento de ${product.name} supera el total de la línea`,
         );
       }
 
-      const lineTotal = roundMoney(lineGross - item.discountAmount);
+      const lineTotal = roundMoney(lineGross - itemDiscountAmount);
       const exactLineNet = lineTotal / divisor;
       const exactLineTax = lineTotal - exactLineNet;
       const lineNet = roundMoney(exactLineNet);
       const lineTax = roundMoney(lineTotal - lineNet);
 
       subtotal += lineGross;
-      discountAmount += item.discountAmount;
+      discountAmount += itemDiscountAmount;
       totalAmount += lineTotal;
       exactNetSum += exactLineNet;
       exactTaxSum += exactLineTax;
@@ -353,7 +371,7 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
       preparedItems.push({
         productId: item.productId,
         quantity: item.quantity,
-        discountAmount: item.discountAmount,
+        discountAmount: itemDiscountAmount,
         saleCondition: item.saleCondition,
         locationId: item.locationId,
         product,
@@ -370,22 +388,70 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
     totalAmount = roundMoney(totalAmount);
 
     let agreementDiscountAmount = 0;
-    if (input.agreementId) {
-      const agreement = await tx.healthAgreement.findUnique({
-        where: { id: input.agreementId },
-      });
-      if (!agreement) {
-        throw new ApiError(404, "Convenio de salud no encontrado");
+    if (agreement) {
+      const agreementLines = preparedItems.map((item) => ({
+        productId: item.productId,
+        categoryId: item.product.categoryId,
+        lineTotal: item.lineTotal,
+      }));
+      const baseCoverage = calculateAgreementLineDiscounts(
+        agreement,
+        agreementLines,
+      );
+      if (baseCoverage.requiresRutValidation && !input.customerRut) {
+        throw new ApiError(400, "Este convenio requiere el RUT del cliente");
       }
-      const coverage = calculateAgreementCoverage(agreement, totalAmount);
-      agreementDiscountAmount = coverage.appliedDiscount;
-      discountAmount = roundMoney(discountAmount + agreementDiscountAmount);
+
+      let monthlyRemaining: number | null = null;
+      if (
+        agreement.monthlyCoverageLimit !== null &&
+        agreement.monthlyCoverageLimit !== undefined
+      ) {
+        if (!input.customerRut) {
+          throw new ApiError(
+            400,
+            "Ingresa el RUT para consultar el tope mensual del convenio",
+          );
+        }
+        const lockKey = `agreement-monthly:${agreement.id}:${input.customerRut}`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        const monthlyUsed = await getMonthlyAgreementDiscountUsed(
+          tx,
+          agreement.id,
+          input.customerRut,
+        );
+        monthlyRemaining = Math.max(
+          0,
+          roundMoney(Number(agreement.monthlyCoverageLimit) - monthlyUsed),
+        );
+      }
+
+      const coverage = calculateAgreementLineDiscounts(
+        agreement,
+        agreementLines,
+        monthlyRemaining,
+      );
+      agreementDiscountAmount = coverage.totalDiscount;
+      discountAmount = roundMoney(discountAmount + coverage.totalDiscount);
+      if (agreementDiscountAmount > 0) {
+        preparedItems.forEach((item, index) => {
+          const allocatedDiscount = coverage.lineDiscounts[index] ?? 0;
+          item.discountAmount = roundMoney(
+            item.discountAmount + allocatedDiscount,
+          );
+          item.lineTotal = roundMoney(item.lineTotal - allocatedDiscount);
+          item.lineNet = roundMoney(item.lineTotal / divisor);
+          item.lineTax = roundMoney(item.lineTotal - item.lineNet);
+        });
+      }
       totalAmount = roundMoney(Math.max(0, totalAmount - agreementDiscountAmount));
     }
 
     const netAmount =
       agreementDiscountAmount > 0
-        ? roundMoney(totalAmount / divisor)
+        ? roundMoney(
+            preparedItems.reduce((sum, item) => sum + item.lineNet, 0),
+          )
         : roundMoney(exactNetSum);
     const taxAmount =
       agreementDiscountAmount > 0
@@ -400,26 +466,35 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
 
     if (paymentsTotal !== totalAmount) {
       throw new ApiError(
-        400,
-        `Los pagos (${paymentsTotal}) deben coincidir con el total de la venta (${totalAmount})`,
+        agreement?.monthlyCoverageLimit !== null &&
+          agreement?.monthlyCoverageLimit !== undefined
+          ? 409
+          : 400,
+        `Los pagos (${paymentsTotal}) deben coincidir con el total de la venta (${totalAmount})${agreement?.monthlyCoverageLimit !== null && agreement?.monthlyCoverageLimit !== undefined ? ". El saldo del tope mensual pudo cambiar; actualiza la cotización antes de cobrar" : ""}`,
       );
     }
 
     let prescriptionId: string | null = null;
     if (hasRetainedItems && input.prescription) {
-      const existingPrescription = await tx.prescription.findUnique({
-        where: { code: input.prescription.code },
-        select: { id: true },
-      });
-      if (existingPrescription) {
-        throw new ApiError(
-          409,
-          `Ya existe una receta registrada con el folio "${input.prescription.code}".`,
-        );
+      if (input.prescription.code) {
+        const existingPrescription = await tx.prescription.findUnique({
+          where: { code: input.prescription.code },
+          select: { id: true },
+        });
+        if (existingPrescription) {
+          throw new ApiError(
+            409,
+            `Ya existe una receta registrada con el folio "${input.prescription.code}".`,
+          );
+        }
       }
 
-      const issuedAt = input.prescription.issuedAt ?? new Date();
-      const expiresAt = new Date(issuedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const issuedAt = input.prescription.issuedAt;
+      const expiresAt = new Date(issuedAt);
+      expiresAt.setUTCDate(expiresAt.getUTCDate() + 30);
+      const prescriptionCode =
+        input.prescription.code ??
+        `FISICA-SIN-FOLIO-${crypto.randomUUID()}`;
 
       const retainedByProduct = new Map<string, number>();
       for (const item of preparedItems) {
@@ -433,7 +508,7 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
 
       const createdPrescription = await tx.prescription.create({
         data: {
-          code: input.prescription.code,
+          code: prescriptionCode,
           format: input.prescription.format,
           condition: "RETAINED",
           status: "COMPLETED",
@@ -441,7 +516,6 @@ export const checkout = async (sellerId: string, input: CheckoutInput) => {
           patientName: input.prescription.patientName,
           prescriberName: input.prescription.prescriberName,
           prescriberRut: input.prescription.prescriberRut ?? null,
-          prescriberLicense: input.prescription.prescriberLicense ?? null,
           issuedAt,
           expiresAt,
           notes: input.prescription.notes ?? null,

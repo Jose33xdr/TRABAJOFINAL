@@ -3,12 +3,14 @@ import { authenticate } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/authorize.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import {
+  activateAllAgreementsController,
   createAgreementController,
   deleteAgreementController,
   getAgreementController,
   listAgreementsController,
+  quoteAgreementController,
+  replaceAgreementProductRulesController,
   updateAgreementController,
-  validateAgreementController,
 } from "./agreements.controller.js";
 
 export const agreementsRouter = Router();
@@ -26,9 +28,9 @@ agreementsRouter.get(
   asyncHandler(getAgreementController),
 );
 agreementsRouter.post(
-  "/validate-coverage",
+  "/quote",
   requirePermission("agreements.read"),
-  asyncHandler(validateAgreementController),
+  asyncHandler(quoteAgreementController),
 );
 agreementsRouter.post(
   "/",
@@ -36,9 +38,19 @@ agreementsRouter.post(
   asyncHandler(createAgreementController),
 );
 agreementsRouter.patch(
+  "/activate-all",
+  requirePermission("agreements.manage"),
+  asyncHandler(activateAllAgreementsController),
+);
+agreementsRouter.patch(
   "/:id",
   requirePermission("agreements.manage"),
   asyncHandler(updateAgreementController),
+);
+agreementsRouter.put(
+  "/:id/rules",
+  requirePermission("agreements.manage"),
+  asyncHandler(replaceAgreementProductRulesController),
 );
 agreementsRouter.delete(
   "/:id",

@@ -2,9 +2,10 @@ import type { Request, Response } from "express";
 import { getRouteParam } from "../../utils/routeParam.js";
 import {
   agreementCreateSchema,
+  agreementProductRulesSchema,
   agreementQuerySchema,
+  agreementQuoteSchema,
   agreementUpdateSchema,
-  agreementValidateSchema,
 } from "./agreements.schemas.js";
 import * as service from "./agreements.service.js";
 
@@ -31,14 +32,33 @@ export const updateAgreementController = async (req: Request, res: Response) => 
   res.json({ ok: true, agreement });
 };
 
+export const replaceAgreementProductRulesController = async (
+  req: Request,
+  res: Response,
+) => {
+  const agreement = await service.replaceAgreementProductRules(
+    getRouteParam(req, "id"),
+    agreementProductRulesSchema.parse(req.body),
+  );
+  res.json({ ok: true, agreement });
+};
+
+export const activateAllAgreementsController = async (
+  _req: Request,
+  res: Response,
+) => {
+  const result = await service.activateAllAgreements();
+  res.json({ ok: true, ...result });
+};
+
 export const deleteAgreementController = async (req: Request, res: Response) => {
   const agreement = await service.deleteAgreement(getRouteParam(req, "id"));
   res.json({ ok: true, agreement });
 };
 
-export const validateAgreementController = async (req: Request, res: Response) => {
-  const coverage = await service.validateAgreementCoverage(
-    agreementValidateSchema.parse(req.body),
+export const quoteAgreementController = async (req: Request, res: Response) => {
+  const quote = await service.quoteAgreementCoverage(
+    agreementQuoteSchema.parse(req.body),
   );
-  res.json({ ok: true, coverage });
+  res.json({ ok: true, quote });
 };

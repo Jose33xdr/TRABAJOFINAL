@@ -28,6 +28,8 @@ export type SaleReceiptData = {
   customerAddress: string | null;
   subtotal: number | string;
   discountAmount: number | string;
+  agreementDiscountAmount?: number | string;
+  agreement?: { name: string; discountPercent: number | string } | null;
   netAmount: number | string;
   taxAmount: number | string;
   totalAmount: number | string;
@@ -60,6 +62,11 @@ export const SaleReceipt = ({ sale, onClose }: Props) => {
   const isInvoice = sale.taxDocument?.type === "INVOICE";
   const customerName =
     sale.customerBusinessName || sale.customerName || "Cliente general";
+  const agreementDiscountAmount = Number(sale.agreementDiscountAmount ?? 0);
+  const otherDiscountAmount = Math.max(
+    0,
+    Number(sale.discountAmount) - agreementDiscountAmount,
+  );
 
   return (
     <div className="receipt-overlay">
@@ -163,12 +170,23 @@ export const SaleReceipt = ({ sale, onClose }: Props) => {
               <span>Subtotal</span>
               <strong>{currency.format(Number(sale.subtotal))}</strong>
             </div>
-            {Number(sale.discountAmount) > 0 ? (
+            {otherDiscountAmount > 0 ? (
               <div>
-                <span>Descuentos</span>
+                <span>Descuentos de productos</span>
                 <strong>
-                  -{currency.format(Number(sale.discountAmount))}
+                  -{currency.format(otherDiscountAmount)}
                 </strong>
+              </div>
+            ) : null}
+            {agreementDiscountAmount > 0 ? (
+              <div>
+                <span>
+                  Convenio
+                  {sale.agreement
+                    ? ` · ${sale.agreement.name} (${Number(sale.agreement.discountPercent)}%)`
+                    : ""}
+                </span>
+                <strong>-{currency.format(agreementDiscountAmount)}</strong>
               </div>
             ) : null}
             <div>

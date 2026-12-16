@@ -32,7 +32,7 @@ como objetivos, no como resultados obtenidos.
 | DTE conectado al SII | Pendiente. El comprobante/boleta/factura mostrado es interno; no se genera XML ni se envía al SII. |
 | Libro Digital ISP oficial e inmutable | Pendiente como integración oficial. Existe un registro interno de movimientos, sin datos de pacientes ni conexión con ISP. El análisis de brechas está en [libro-isp.md](./libro-isp.md). |
 | Recetas físicas/digitales, validación de paciente y prescriptor, vigencia y saldos | Pendiente. La condición de venta y la autorización por contraseña de un usuario autorizado no validan ni descuentan saldos de recetas. |
-| Convenios Isapre/seguros y límite Cenabast | Parcial: módulo interno de convenios con descuento porcentual y tope por venta. No valida elegibilidad, copago ni precio máximo, y no se integra con Isapre/Cenabast. El descuento manual por línea sigue disponible. |
+| Convenios Isapre/seguros y límite Cenabast | Parcial: reglas internas por producto o categoría, cotización por línea y límite mensual configurable por RUT. Las tasas iniciales solicitadas no acreditan contratos vigentes; la farmacia debe verificarlas. No valida afiliación, copago ni precio máximo, y no se integra con Isapre/Cenabast. |
 | Reportes PDF y Excel | Parcial: PDF para ventas; Excel para ventas, inventario, compras, caja, controlados y bajas por vencimiento. No todos los reportes están disponibles en ambos formatos. |
 | Desempeño menor a 3 segundos y disponibilidad 24/7 | No medidos ni garantizados. |
 | AWS/GCP y carga segura de recetas/archivos | Pendiente; el MVP se ejecuta localmente y no gestiona archivos de recetas. |
@@ -44,20 +44,21 @@ como objetivos, no como resultados obtenidos.
 | Catálogo | Productos con tipo, categoría, precio, condición de venta y estado. |
 | Compras | Órdenes y recepción con proveedor, lote, vencimiento y cantidad. |
 | Inventario | Stock por lote y ubicación; ajustes y transferencias trazables. |
-| Ventas | POS con descuentos por línea, pagos y consumo FEFO desde ubicaciones activas, incluida bodega. |
+| Ventas | POS con descuentos manuales y reglas de convenio por línea, pagos y consumo FEFO desde ubicaciones activas, incluida bodega. |
 | Caja | Apertura, movimientos y cierre de sesiones. |
 | Vencimientos | Alertas amarillas hasta 30 días antes; vencidos en rojo, bloqueo y baja automática de existencias. |
 | Accesos | Autenticación y permisos por rol. |
 | Auditoría | Registro interno de operaciones relevantes y reportes/exportaciones; no equivale al registro oficial ISP. |
 | Control de receta retenida | Solicita contraseña de sesión de un rol autorizado y datos mínimos de receta (`folio`, formato, RUT/nombre de quien retira y prescriptor) para el Libro ISP interno (folios y saldos por producto); no valida contra plataforma externa del ISP ni gestiona módulo clínico de pacientes. |
-| Convenios | Registro interno de convenios con tipo de proveedor, vigencia, descuento porcentual y tope por venta. El POS aplica el descuento al seleccionar un convenio; no valida elegibilidad, copago ni se integra con Isapre/Cenabast. |
+| Convenios | Catálogo de referencia FONASA, Isapres, CAPREDENA/DIPRECA, cajas, seguros y particular; administra reglas por producto/categoría, requisito de RUT y topes. El límite mensual de seguros se cotiza por RUT y se vuelve a validar al cobrar. Las tasas configuradas no validan afiliación ni condiciones de póliza y no se integran con Isapre/Cenabast. |
 | Reportes | Exportación Excel y PDF de ventas, inventario, compras, caja, controlados y bajas por vencimiento; filtros de período en los reportes que los admiten. No se probaron todas las combinaciones de filtros y formatos. |
 
 ### Flujo de venta
 
 1. El usuario inicia sesión y abre el POS.
 2. Busca un producto y confirma la condición de venta registrada.
-3. Agrega cantidad y, cuando corresponda, descuento por línea.
+3. Agrega cantidad y, cuando corresponda, descuento manual por línea o convenio
+   configurado por producto/categoría; el POS cotiza el total antes del cobro.
 4. El backend valida caja, producto, condición y stock disponible.
 5. El stock se asigna por vencimiento FEFO en ubicaciones activas, incluida
    bodega, y se registra el movimiento.

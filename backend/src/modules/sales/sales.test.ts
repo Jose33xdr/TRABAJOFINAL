@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../utils/ApiError.js";
 
 const mockTx = {
+  $queryRaw: vi.fn(),
   cashSession: {
+    findUnique: vi.fn(),
+  },
+  healthAgreement: {
     findUnique: vi.fn(),
   },
   product: {
@@ -15,6 +19,7 @@ const mockTx = {
     upsert: vi.fn(),
   },
   sale: {
+    aggregate: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     findUnique: vi.fn(),
@@ -181,6 +186,210 @@ describe("Sales Service (src/modules/sales/sales.service.ts)", () => {
       data: { quantity: { decrement: 2 } },
     });
     expect(mockTx.controlledDrugRecord.create).not.toHaveBeenCalled();
+  });
+
+  it("aplica reglas por categoría en cada línea de la venta", async () => {
+    mockPrisma.product.findMany.mockResolvedValue([
+      {
+        id: "prod-agreement",
+        name: "Medicamento con convenio",
+        salePrice: 2000,
+        prescriptionType: "NONE",
+        categoryId: "category-generic",
+        isActive: true,
+      },
+      {
+        id: "prod-agreement-2",
+        name: "Segundo medicamento",
+        salePrice: 3000,
+        prescriptionType: "NONE",
+        categoryId: "category-generic",
+        isActive: true,
+      },
+    ]);
+    mockTx.healthAgreement.findUnique.mockResolvedValue({
+      id: "agreement-1",
+      name: "Convenio de prueba",
+      isActive: true,
+      validFrom: null,
+      validTo: null,
+      maxCoverageAmount: null,
+      monthlyCoverageLimit: null,
+      requiresRutValidation: false,
+      productRules: [
+        {
+          id: "rule-generic",
+          productId: null,
+          categoryId: "category-generic",
+          discountPercent: 20,
+          maxCoverageAmount: null,
+          requiresRutValidation: false,
+        },
+      ],
+    });
+    mockTx.inventoryStock.findMany.mockResolvedValue([stockFor(4, 30)]);
+
+    await checkout("seller-1", {
+      code: "VTA-CONVENIO",
+      cashSessionId: "sess-open",
+      taxRate: 19,
+      taxDocumentType: "RECEIPT",
+      agreementId: "agreement-1",
+      items: [
+        {
+          productId: "prod-agreement",
+          quantity: 1,
+          discountAmount: 0,
+          saleCondition: "NONE",
+        },
+        {
+          productId: "prod-agreement-2",
+          quantity: 1,
+          discountAmount: 0,
+          saleCondition: "NONE",
+        },
+      ],
+      payments: [{ method: "CASH", amount: 4000 }],
+    });
+
+    expect(mockTx.sale.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          agreementDiscountAmount: 1000,
+          discountAmount: 1000,
+          totalAmount: 4000,
+        }),
+      }),
+    );
+    expect(mockTx.saleItem.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          discountAmount: 400,
+          totalAmount: 1600,
+        }),
+      }),
+    );
+    expect(mockTx.saleItem.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          discountAmount: 600,
+          totalAmount: 2400,
+        }),
+      }),
+    );
+  });
+
+  it("exige RUT cuando el convenio tiene validación activada", async () => {
+    mockPrisma.product.findMany.mockResolvedValue([
+      {
+        id: "prod-agreement",
+        name: "Medicamento con convenio",
+        salePrice: 2000,
+        prescriptionType: "NONE",
+        isActive: true,
+      },
+    ]);
+    mockTx.healthAgreement.findUnique.mockResolvedValue({
+      id: "agreement-1",
+      name: "Convenio con RUT",
+      isActive: true,
+      validFrom: null,
+      validTo: null,
+      maxCoverageAmount: null,
+      monthlyCoverageLimit: null,
+      requiresRutValidation: true,
+      productRules: [],
+    });
+
+    await expect(
+      checkout("seller-1", {
+        code: "VTA-CONVENIO-RUT",
+        cashSessionId: "sess-open",
+        taxRate: 19,
+        taxDocumentType: "RECEIPT",
+        agreementId: "agreement-1",
+        items: [
+          {
+            productId: "prod-agreement",
+            quantity: 1,
+            discountAmount: 0,
+            saleCondition: "NONE",
+          },
+        ],
+        payments: [{ method: "CASH", amount: 1800 }],
+      }),
+    ).rejects.toThrowError(
+      new ApiError(400, "Este convenio requiere el RUT del cliente"),
+    );
+
+    expect(mockTx.sale.create).not.toHaveBeenCalled();
+  });
+
+  it("limita el descuento de seguros al saldo mensual disponible por RUT", async () => {
+    mockPrisma.product.findMany.mockResolvedValue([
+      {
+        id: "prod-insurance",
+        name: "Medicamento genérico",
+        salePrice: 1000,
+        prescriptionType: "NONE",
+        categoryId: "category-generic",
+        isActive: true,
+      },
+    ]);
+    mockTx.healthAgreement.findUnique.mockResolvedValue({
+      id: "agreement-insurance",
+      name: "Seguro complementario",
+      isActive: true,
+      validFrom: null,
+      validTo: null,
+      maxCoverageAmount: null,
+      monthlyCoverageLimit: 20000,
+      requiresRutValidation: true,
+      productRules: [
+        {
+          id: "rule-generic",
+          productId: null,
+          categoryId: "category-generic",
+          discountPercent: 15,
+          maxCoverageAmount: null,
+          requiresRutValidation: true,
+        },
+      ],
+    });
+    mockTx.sale.aggregate.mockResolvedValue({
+      _sum: { agreementDiscountAmount: 19950 },
+    });
+    mockTx.inventoryStock.findMany.mockResolvedValue([stockFor(4, 30)]);
+
+    await checkout("seller-1", {
+      code: "VTA-SEGURO-TOPE",
+      cashSessionId: "sess-open",
+      customerRut: "11111111-1",
+      taxRate: 19,
+      taxDocumentType: "RECEIPT",
+      agreementId: "agreement-insurance",
+      items: [
+        {
+          productId: "prod-insurance",
+          quantity: 1,
+          discountAmount: 0,
+          saleCondition: "NONE",
+        },
+      ],
+      payments: [{ method: "CASH", amount: 950 }],
+    });
+
+    expect(mockTx.$queryRaw).toHaveBeenCalledOnce();
+    expect(mockTx.sale.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          agreementDiscountAmount: 50,
+          totalAmount: 950,
+        }),
+      }),
+    );
   });
 
   it("puede vender unidades desde bodega cuando el POS no fija una ubicación", async () => {
@@ -572,13 +781,13 @@ describe("Sales Service (src/modules/sales/sales.service.ts)", () => {
       taxDocumentType: "RECEIPT",
       validator: { password: "secret" },
       prescription: {
-        code: "REC-12345",
+        code: null,
         format: "PHYSICAL",
+        issuedAt: new Date(),
         patientRut: "11.111.111-1",
         patientName: "Juan Pérez",
         prescriberName: "Dra. María López",
         prescriberRut: "22.222.222-2",
-        prescriberLicense: "RCM-9988",
       },
       items: [
         {
@@ -594,7 +803,7 @@ describe("Sales Service (src/modules/sales/sales.service.ts)", () => {
     expect(mockTx.prescription.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          code: "REC-12345",
+          code: expect.stringMatching(/^FISICA-SIN-FOLIO-/),
           format: "PHYSICAL",
           condition: "RETAINED",
           status: "COMPLETED",

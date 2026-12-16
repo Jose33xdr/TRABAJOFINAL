@@ -9,7 +9,9 @@ export type ValidatableField = {
   required?: boolean;
   /** Obligatorio solo en ciertos casos (por ejemplo, datos de factura). */
   requiredIf?: (values: FormValuesMap) => boolean;
+  validate?: (value: FormValue, values: FormValuesMap) => string | null;
   min?: number;
+  max?: number;
   minLength?: number;
   integer?: boolean;
   example?: string;
@@ -75,6 +77,9 @@ export const validateField = (
     return withExample(`Falta completar ${label}.`, field.example);
   }
 
+  const customError = field.validate?.(raw, values);
+  if (customError) return customError;
+
   if (field.type === "number") {
     const number = Number(raw);
     if (!Number.isFinite(number)) {
@@ -85,6 +90,9 @@ export const validateField = (
     }
     if (field.min !== undefined && number < field.min) {
       return `${label} no puede ser menor que ${field.min}.`;
+    }
+    if (field.max !== undefined && number > field.max) {
+      return `${label} no puede ser mayor que ${field.max}.`;
     }
     return null;
   }

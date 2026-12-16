@@ -54,8 +54,12 @@ enum ControlledDrugCategory {
 }
 
 enum AgreementProviderType {
+  PUBLIC_INSURANCE
   ISAPRE
+  ARMED_FORCES
+  COMPENSATION_FUND
   INSURANCE
+  PRIVATE
   OTHER
 }
 
@@ -377,6 +381,7 @@ model Category {
   isActive Boolean @default(true)
 
   products Product[]
+  agreementRules HealthAgreementProductRule[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -420,6 +425,7 @@ model Product {
   batches              Batch[]
   inventoryMovements   InventoryMovement[]
   saleItems            SaleItem[]
+  agreementRules       HealthAgreementProductRule[]
   controlledRecords    ControlledDrugRecord[]
   prescriptionItems    PrescriptionItem[]
   alerts               Alert[]
@@ -1140,13 +1146,16 @@ model HealthAgreement {
 
   discountPercent   Decimal  @db.Decimal(5, 2)
   maxCoverageAmount Decimal? @db.Decimal(14, 2)
+  monthlyCoverageLimit Decimal? @db.Decimal(14, 2)
+  requiresRutValidation Boolean @default(false)
 
   validFrom DateTime?
   validTo   DateTime?
-  isActive  Boolean   @default(true)
+  isActive  Boolean   @default(false)
 
   sales    Sale[]
   patients Patient[]
+  productRules HealthAgreementProductRule[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1154,6 +1163,29 @@ model HealthAgreement {
   @@index([providerType])
   @@index([isActive])
   @@map("health_agreements")
+}
+
+model HealthAgreementProductRule {
+  id                  String   @id @default(uuid()) @db.Uuid
+  agreementId         String   @db.Uuid
+  productId           String?  @db.Uuid
+  categoryId          String?  @db.Uuid
+  discountPercent     Decimal  @db.Decimal(5, 2)
+  maxCoverageAmount   Decimal? @db.Decimal(14, 2)
+  requiresRutValidation Boolean @default(false)
+
+  agreement HealthAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  product   Product?        @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  category  Category?       @relation(fields: [categoryId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([agreementId, productId])
+  @@unique([agreementId, categoryId])
+  @@index([productId])
+  @@index([categoryId])
+  @@map("health_agreement_product_rules")
 }
 
 // ======================================================

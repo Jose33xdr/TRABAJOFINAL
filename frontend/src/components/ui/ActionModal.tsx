@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { translateChoiceLabel } from "../../lib/choiceLabels";
 import {
   RUT_EXAMPLE,
+  type FormValue,
   isFieldRequired,
   isFieldVisible,
   isRutFieldName,
@@ -32,7 +33,9 @@ export type ActionField = {
   required?: boolean;
   /** Obligatorio solo en ciertos casos, según los otros valores del formulario. */
   requiredIf?: (values: FormValuesMap) => boolean;
+  validate?: (value: FormValue, values: FormValuesMap) => string | null;
   min?: number;
+  max?: number;
   step?: number;
   minLength?: number;
   maxLength?: number;
@@ -431,6 +434,7 @@ const ActionModalDialog = ({
           placeholder={placeholder}
           disabled={field.disabled}
           min={allowNegativeAdjustment ? undefined : field.min}
+          max={field.max}
           step={field.step ?? (field.integer ? 1 : field.type === "number" ? "any" : undefined)}
           maxLength={rutField ? 10 : field.maxLength}
           autoComplete={

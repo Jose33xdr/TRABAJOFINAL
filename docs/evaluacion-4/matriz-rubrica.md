@@ -13,7 +13,7 @@ integral de todos sus requisitos.
 | POS, roles, catálogo, compras, lotes, bodega/vitrina y FEFO | Flujos y pruebas locales; venta desde bodega cubierta por prueba de servicio. | Implementado parcialmente según el alcance original. |
 | Alertas FEFO/vencimiento | Amarillo dentro de 30 días; vencidos en rojo, bloqueados y dados de baja automáticamente. | Implementado localmente; demostrar con lotes de prueba aislados. |
 | SII/DTE y Cenabast | No hay envío al SII ni integración/validación con Cenabast. | Pendiente. |
-| Convenios Isapre/seguros | Módulo interno con descuento porcentual y tope por venta; no valida elegibilidad, copago, precio máximo ni se integra con Isapre. | Parcial; no es integración externa. |
+| Convenios Isapre/seguros | Módulo interno con reglas por producto/categoría, requisito de RUT y topes por venta/mes; no valida elegibilidad, copago, precio máximo ni se integra con Isapre. Las tasas configuradas no acreditan contratos vigentes. | Parcial; no es integración externa. |
 | Recetas y saldos | Autorización interna por contraseña para receta retenida; no se valida paciente, prescriptor, vigencia ni saldo. | Pendiente como gestión clínica. |
 | Libro ISP inmutable | Registro interno de movimientos, no conectado al ISP y sin datos del paciente. Brechas y opciones en [libro-isp.md](./libro-isp.md). | Parcial; no es el libro oficial. |
 | Reportes PDF/Excel | Excel y PDF de ventas, inventario, compras, caja, controlados y bajas; no se probaron todas las combinaciones de filtros y formatos. | Implementado localmente; validar cada formato antes de afirmar cobertura total. |

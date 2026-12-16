@@ -94,6 +94,11 @@ const PRODUCT_TYPES = [
   "OTHER",
 ] as const;
 
+const AGREEMENT_MEDICINE_CATEGORY_CODES = new Set([
+  "CONVENIO_GENERICO",
+  "CONVENIO_MARCA",
+]);
+
 const defaultProductInitialValues = {
   productType: "MEDICINE",
   prescriptionType: "NONE",
@@ -185,6 +190,17 @@ export const ProductsPage = () => {
           value: category.id,
           label: category.name,
         })),
+        hint: "Para aplicar convenios, clasifica los medicamentos como Genéricos y bioequivalentes o Medicamentos de marca.",
+        validate: (value, values) => {
+          if (values.productType !== "MEDICINE") return null;
+          const category = categories.find(
+            (item) => item.id === String(value ?? ""),
+          );
+          return category &&
+            AGREEMENT_MEDICINE_CATEGORY_CODES.has(category.code)
+            ? null
+            : "Elige Genéricos y bioequivalentes o Medicamentos de marca.";
+        },
       },
       {
         name: "salePrice",
@@ -392,14 +408,7 @@ export const ProductsPage = () => {
 
     await runApiAction(
       () =>
-        api.patch(`/products/${product.id}`, {
-          name: product.name,
-          productType: product.productType,
-          categoryId: product.categoryId,
-          salePrice: Number(product.salePrice),
-          prescriptionType: product.prescriptionType,
-          isActive: nextState,
-        }),
+        api.patch(`/products/${product.id}`, { isActive: nextState }),
       setBusy,
       setActionError,
       () => productsRes.reload(),
@@ -703,9 +712,6 @@ export const ProductsPage = () => {
               }
             : {
                 ...defaultProductInitialValues,
-                categoryId: categories.find(
-                  (category) => category.code === "MEDICAMENTOS",
-                )?.id,
               }
         }
         advancedOpenByDefault={Boolean(editing)}

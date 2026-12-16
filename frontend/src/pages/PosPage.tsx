@@ -9,12 +9,12 @@ import { Link } from "react-router-dom";
 import {
   PosCartTable,
   type PosCartItem,
+  type PosAgreementOption,
   type PosValidator,
 } from "../components/pos/PosCartTable";
 import {
   PosCheckoutModal,
   type CheckoutValues,
-  type PosAgreementOption,
 } from "../components/pos/PosCheckoutModal";
 import {
   PosConditionModal,
@@ -30,6 +30,7 @@ import "../components/pos/pos.module.css";
 import { getRoleCode } from "../lib/access";
 import { api, getApiErrorMessage } from "../lib/api";
 import { nullable, numeric, runApiAction } from "../lib/actionHelpers";
+import { isValidRut } from "../lib/formValidation";
 import {
   getAvailableStockByProduct,
   type InventoryStockRow,
@@ -48,6 +49,14 @@ type PosData = {
 type ItemsResponse<T> = { items?: T[] };
 type SessionsResponse = { sessions?: CashSession[] };
 type CheckoutResponse = { sale: SaleReceiptData };
+type AgreementQuote = {
+  lineDiscounts: Array<{ productId: string; discountAmount: number }>;
+  appliedDiscount: number;
+  monthlyRemaining: number | null;
+  totalAmount: number;
+  requiresRutValidation: boolean;
+};
+type CachedAgreementQuote = { key: string; quote: AgreementQuote };
 
 type ConditionTarget = {
   product: PosProduct;
@@ -63,6 +72,14 @@ export const PosPage = () => {
   const [stockRows, setStockRows] = useState<InventoryStockRow[]>([]);
   const [cashSessions, setCashSessions] = useState<CashSession[]>([]);
   const [agreements, setAgreements] = useState<PosAgreementOption[]>([]);
+  const [selectedAgreementId, setSelectedAgreementId] = useState("");
+  const [customerRut, setCustomerRut] = useState("");
+  const [agreementQuote, setAgreementQuote] =
+    useState<CachedAgreementQuote | null>(null);
+  const [quoteFailure, setQuoteFailure] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("TODAS");
@@ -90,9 +107,9 @@ export const PosPage = () => {
       api.get<ItemsResponse<PosProduct>>("/products?limit=100&active=true"),
       api.get<ItemsResponse<InventoryStockRow>>("/inventory/stock?limit=100"),
       api.get<SessionsResponse>("/cash/sessions?limit=100"),
-      api
-        .get<ItemsResponse<PosAgreementOption>>("/agreements?limit=100&active=true")
-        .catch(() => ({ data: { items: [] } })),
+      api.get<ItemsResponse<PosAgreementOption>>(
+        "/agreements?limit=100&active=true",
+      ),
     ]);
 
     return {
@@ -203,10 +220,104 @@ export const PosPage = () => {
   const total = cart.reduce(
     (sum, item) =>
       sum +
-      Number(item.product.salePrice) * item.quantity -
-      item.discountAmount,
+      Math.max(
+        0,
+        Math.round(Number(item.product.salePrice) * item.quantity) -
+          Math.round(item.discountAmount),
+      ),
     0,
   );
+  const selectedAgreement =
+    agreements.find((agreement) => agreement.id === selectedAgreementId) ?? null;
+  const requiresAgreementRut = Boolean(
+    selectedAgreement &&
+      (selectedAgreement.requiresRutValidation ||
+        selectedAgreement.monthlyCoverageLimit !== null ||
+        selectedAgreement.productRules.some(
+          (rule) => rule.requiresRutValidation,
+        )),
+  );
+  const quoteKey = selectedAgreementId
+    ? JSON.stringify({
+        agreementId: selectedAgreementId,
+        customerRut: customerRut.trim(),
+        items: cart.map((item) => ({
+          productId: item.product.id,
+          quantity: item.quantity,
+          discountAmount: item.manualDiscountAmount,
+        })),
+      })
+    : "";
+  const currentAgreementQuote =
+    agreementQuote?.key === quoteKey ? agreementQuote.quote : null;
+  const agreementDiscount = currentAgreementQuote?.appliedDiscount ?? 0;
+  const totalAfterAgreement = currentAgreementQuote?.totalAmount ?? total;
+  const quoteReady = !selectedAgreementId || Boolean(currentAgreementQuote);
+  const quoteError =
+    selectedAgreement && requiresAgreementRut && !isValidRut(customerRut)
+      ? customerRut
+        ? "El RUT ingresado no es válido."
+        : "Ingresa el RUT del cliente para cotizar este convenio."
+      : quoteFailure?.key === quoteKey
+        ? quoteFailure.message
+        : "";
+  const quoteLoading = Boolean(
+    selectedAgreementId &&
+      cart.length &&
+      !currentAgreementQuote &&
+      !quoteError,
+  );
+  const monthlyRemaining = currentAgreementQuote?.monthlyRemaining ?? null;
+
+  useEffect(() => {
+    if (
+      !selectedAgreementId ||
+      !cart.length ||
+      (requiresAgreementRut && !isValidRut(customerRut))
+    ) {
+      return;
+    }
+
+    let active = true;
+    const requestKey = quoteKey;
+    const timeout = window.setTimeout(() => {
+      setQuoteFailure(null);
+      void api
+        .post<{ quote: AgreementQuote }>("/agreements/quote", {
+          agreementId: selectedAgreementId,
+          customerRut: customerRut.trim() || null,
+          items: cart.map((item) => ({
+            productId: item.product.id,
+            quantity: item.quantity,
+            discountAmount: item.manualDiscountAmount,
+          })),
+        })
+        .then((response) => {
+          if (active) {
+            setAgreementQuote({ key: requestKey, quote: response.data.quote });
+          }
+        })
+        .catch((requestError: unknown) => {
+          if (active) {
+            setQuoteFailure({
+              key: requestKey,
+              message: getApiErrorMessage(requestError),
+            });
+          }
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [
+    cart,
+    customerRut,
+    quoteKey,
+    requiresAgreementRut,
+    selectedAgreementId,
+  ]);
   const units = cart.reduce((sum, item) => sum + item.quantity, 0);
   const hasAvailableStock = products.some(
     (product) =>
@@ -295,6 +406,7 @@ export const PosPage = () => {
           product: conditionTarget.product,
           quantity: 1,
           discountAmount: 0,
+          manualDiscountAmount: 0,
           stock,
           maxQuantity: stock,
           saleCondition: values.saleCondition,
@@ -316,13 +428,15 @@ export const PosPage = () => {
             Math.max(quantity, 0),
             item.maxQuantity,
           );
+          const discountAmount = Math.min(
+            item.manualDiscountAmount,
+            Number(item.product.salePrice) * nextQuantity,
+          );
           return {
             ...item,
             quantity: nextQuantity,
-            discountAmount: Math.min(
-              item.discountAmount,
-              Number(item.product.salePrice) * nextQuantity,
-            ),
+            discountAmount,
+            manualDiscountAmount: discountAmount,
           };
         })
         .filter((item) => item.quantity > 0),
@@ -341,17 +455,23 @@ export const PosPage = () => {
         return {
           ...item,
           discountAmount: Math.min(Math.max(safeDiscount, 0), lineGross),
+          manualDiscountAmount: Math.min(Math.max(safeDiscount, 0), lineGross),
         };
       }),
     );
+
+  const selectAgreement = (agreementId: string) => {
+    setSelectedAgreementId(agreementId);
+  };
 
   const checkoutInitialValues = useMemo(
     () => ({
       paymentMethod: "CASH",
       taxDocumentType: "RECEIPT",
       prescriptionFormat: "PHYSICAL",
+      customerRut,
     }),
-    [],
+    [customerRut],
   );
 
   const checkout = async (values: CheckoutValues) => {
@@ -365,7 +485,12 @@ export const PosPage = () => {
       return;
     }
 
-    if (total <= 0) {
+    if (selectedAgreementId && !quoteReady) {
+      setError("Espera a que se calcule el beneficio del convenio antes de cobrar.");
+      return;
+    }
+
+    if (totalAfterAgreement <= 0) {
       setError("El total a cobrar debe ser mayor que $0.");
       return;
     }
@@ -394,24 +519,30 @@ export const PosPage = () => {
 
     const prescriptionCode = nullable(values.prescriptionCode);
     const prescriptionFormat = String(values.prescriptionFormat || "PHYSICAL");
+    const prescriptionIssuedAt = nullable(values.prescriptionIssuedAt);
     const prescriptionPatientRut = nullable(values.prescriptionPatientRut);
     const prescriptionPatientName = nullable(values.prescriptionPatientName);
     const prescriptionPrescriberName = nullable(values.prescriptionPrescriberName);
     const prescriptionPrescriberRut = nullable(values.prescriptionPrescriberRut);
-    const prescriptionPrescriberLicense = nullable(
-      values.prescriptionPrescriberLicense,
-    );
 
     if (
       retainedUnits > 0 &&
-      (!prescriptionCode ||
+      (!prescriptionIssuedAt ||
         !prescriptionPatientRut ||
         !prescriptionPatientName ||
         !prescriptionPrescriberName)
     ) {
       setError(
-        "Para dispensar receta retenida debes completar folio de receta, RUT y nombre de quien retira, y nombre del prescriptor.",
+        "Para dispensar receta retenida debes completar fecha de emisión, RUT y nombre de quien retira, y nombre del prescriptor.",
       );
+      return;
+    }
+    if (
+      retainedUnits > 0 &&
+      prescriptionFormat === "DIGITAL" &&
+      !prescriptionCode
+    ) {
+      setError("El folio de la receta electrónica es obligatorio.");
       return;
     }
 
@@ -433,27 +564,52 @@ export const PosPage = () => {
       );
       return;
     }
+    if (requiresAgreementRut && !customerRut) {
+      setError("Ingresa el RUT del cliente para aplicar este convenio.");
+      return;
+    }
 
-    const agreementId = nullable(values.agreementId);
-
-    let finalTotal = numeric(total);
+    const agreementId = selectedAgreementId || null;
+    let payableTotal = totalAfterAgreement;
     if (agreementId) {
-      const selectedAgreement = agreements.find((a) => a.id === agreementId);
-      if (selectedAgreement) {
-        const rawDiscount = Math.round(
-          (finalTotal * Number(selectedAgreement.discountPercent)) / 100,
+      try {
+        const quoteResponse = await api.post<{ quote: AgreementQuote }>(
+          "/agreements/quote",
+          {
+            agreementId,
+            customerRut,
+            items: cart.map((item) => ({
+              productId: item.product.id,
+              quantity: item.quantity,
+              discountAmount: item.manualDiscountAmount,
+            })),
+          },
         );
-        const cap =
-          selectedAgreement.maxCoverageAmount !== null
-            ? Math.round(Number(selectedAgreement.maxCoverageAmount))
-            : null;
-        const applied =
-          cap !== null
-            ? Math.min(rawDiscount, cap, finalTotal)
-            : Math.min(rawDiscount, finalTotal);
-        finalTotal = Math.max(0, finalTotal - applied);
+        const freshQuote = quoteResponse.data.quote;
+        const freshKey = JSON.stringify({
+          agreementId,
+          customerRut: (customerRut ?? "").trim(),
+          items: cart.map((item) => ({
+            productId: item.product.id,
+            quantity: item.quantity,
+            discountAmount: item.manualDiscountAmount,
+          })),
+        });
+        setAgreementQuote({ key: freshKey, quote: freshQuote });
+        setCustomerRut(customerRut ?? "");
+        if (freshQuote.totalAmount !== Math.round(totalAfterAgreement)) {
+          setError(
+            "El beneficio o saldo mensual cambió. Revisa el nuevo total y vuelve a confirmar el cobro.",
+          );
+          return;
+        }
+        payableTotal = freshQuote.totalAmount;
+      } catch (requestError) {
+        setError(getApiErrorMessage(requestError));
+        return;
       }
     }
+    const finalTotal = numeric(payableTotal);
 
     let receipt: SaleReceiptData | null = null;
     const succeeded = await runApiAction(
@@ -470,16 +626,16 @@ export const PosPage = () => {
           taxDocumentType,
           agreementId,
           validator,
-          ...(retainedUnits > 0 && prescriptionCode
+          ...(retainedUnits > 0
             ? {
                 prescription: {
-                  code: prescriptionCode,
+                  code: prescriptionCode ?? "",
                   format: prescriptionFormat,
+                  issuedAt: prescriptionIssuedAt,
                   patientRut: prescriptionPatientRut,
                   patientName: prescriptionPatientName,
                   prescriberName: prescriptionPrescriberName,
                   prescriberRut: prescriptionPrescriberRut,
-                  prescriberLicense: prescriptionPrescriberLicense,
                 },
               }
             : {}),
@@ -494,7 +650,10 @@ export const PosPage = () => {
             {
               method: String(values.paymentMethod),
               amount: finalTotal,
-              referenceCode: nullable(values.referenceCode),
+              referenceCode:
+                String(values.paymentMethod) === "CASH"
+                  ? null
+                  : nullable(values.referenceCode),
             },
           ],
         });
@@ -504,6 +663,8 @@ export const PosPage = () => {
       setError,
       async () => {
         setCart([]);
+        setSelectedAgreementId("");
+        setCustomerRut("");
         setCheckoutOpen(false);
         await load();
       },
@@ -638,8 +799,19 @@ export const PosPage = () => {
         <PosCartTable
           cart={cart}
           units={units}
-          total={total}
+          total={totalAfterAgreement}
+          agreementDiscount={agreementDiscount}
+          monthlyRemaining={monthlyRemaining}
+          quoteLoading={quoteLoading}
+          quoteError={quoteError}
+          quoteReady={quoteReady}
+          requiresAgreementRut={requiresAgreementRut}
+          customerRut={customerRut}
           hasOpenCash={Boolean(openCash)}
+          agreements={agreements}
+          selectedAgreementId={selectedAgreementId}
+          onCustomerRutChange={setCustomerRut}
+          onAgreementChange={selectAgreement}
           onUpdateQuantity={updateQuantity}
           onUpdateDiscount={updateDiscount}
           onRemoveItem={(productId) =>
@@ -680,7 +852,7 @@ export const PosPage = () => {
         error={error}
         hasRetained={retainedUnits > 0}
         hasSimple={simpleUnits > 0}
-        agreements={agreements}
+        requiresCustomerRut={requiresAgreementRut}
         onClose={() => setCheckoutOpen(false)}
         onSubmit={checkout}
       />

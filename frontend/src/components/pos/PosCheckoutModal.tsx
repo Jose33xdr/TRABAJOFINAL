@@ -1,25 +1,44 @@
 import { AlertOctagon, CheckCircle2, FileText } from "lucide-react";
 import { ActionModal, type ActionField } from "../ui/ActionModal";
+import type { FormValue, FormValuesMap } from "../../lib/formValidation";
 import "./pos.module.css";
 
 export type CheckoutValues = Record<string, string | number | boolean>;
 
-export type PosAgreementOption = {
-  id: string;
-  code: string;
-  name: string;
-  discountPercent: number | string;
-  maxCoverageAmount: number | string | null;
-};
-
-const clp = new Intl.NumberFormat("es-CL", {
-  style: "currency",
-  currency: "CLP",
-  maximumFractionDigits: 0,
-});
-
-const isInvoice = (values: Record<string, unknown>) =>
+const isInvoice = (values: FormValuesMap) =>
   values.taxDocumentType === "INVOICE";
+const isElectronicPrescription = (values: FormValuesMap) =>
+  values.prescriptionFormat === "DIGITAL";
+
+const validatePrescriptionIssueDate = (value: FormValue) => {
+  const date = String(value ?? "");
+  const [year, month, day] = date.split("-").map(Number);
+  const issueDay = Date.UTC(year, month - 1, day);
+  if (
+    !date ||
+    !Number.isFinite(issueDay) ||
+    new Date(issueDay).toISOString().slice(0, 10) !== date
+  ) {
+    return "Ingresa una fecha de emisión válida.";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) =>
+    Number(parts.find((entry) => entry.type === type)?.value);
+  const today = Date.UTC(part("year"), part("month") - 1, part("day"));
+  if (issueDay > today) {
+    return "La fecha de emisión de la receta no puede ser futura.";
+  }
+  if ((today - issueDay) / 86_400_000 > 30) {
+    return "Alerta: receta vencida. La receta supera los 30 días corridos de vigencia.";
+  }
+  return null;
+};
 
 const checkoutFieldsBase: ActionField[] = [
   {
@@ -27,6 +46,7 @@ const checkoutFieldsBase: ActionField[] = [
     label: "Medio de pago",
     type: "select",
     required: true,
+    hint: "Selecciona cómo paga el cliente (Efectivo, Débito, Crédito o Transferencia).",
     options: [
       { value: "CASH", label: "Efectivo" },
       { value: "DEBIT_CARD", label: "Débito" },
@@ -40,20 +60,27 @@ const checkoutFieldsBase: ActionField[] = [
     label: "Documento",
     type: "select",
     required: true,
+    hint: "Elige el comprobante tributario a emitir (Boleta o Factura).",
     options: [
       { value: "RECEIPT", label: "Boleta" },
       { value: "INVOICE", label: "Factura" },
     ],
   },
-  { name: "referenceCode", label: "Referencia pago" },
+  {
+    name: "referenceCode",
+    label: "Referencia pago",
+    showIf: (values) => values.paymentMethod !== "CASH",
+    hint: "N° de operación o código de autorización del voucher (solo para pagos con tarjeta o transferencia).",
+  },
 
   // Datos exclusivos de factura. La venta de mostrador no pide datos
   // personales: solo se solicitan estos campos cuando se emite factura.
   {
     name: "customerRut",
-    label: "RUT del cliente (factura)",
+    label: "RUT del cliente",
     requiredIf: isInvoice,
     showIf: isInvoice,
+    hint: "Se valida el formato del RUT, no la afiliación con la institución.",
   },
   {
     name: "customerBusinessName",
@@ -73,7 +100,12 @@ const checkoutFieldsBase: ActionField[] = [
     requiredIf: isInvoice,
     showIf: isInvoice,
   },
-  { name: "notes", label: "Notas", type: "textarea" },
+  {
+    name: "notes",
+    label: "Notas",
+    type: "textarea",
+    hint: "Observaciones adicionales del despacho (ej. retira un tercero autorizado, dosis parcial, etc.).",
+  },
 ];
 
 type Props = {
@@ -84,7 +116,7 @@ type Props = {
   error: string;
   hasRetained?: boolean;
   hasSimple?: boolean;
-  agreements?: PosAgreementOption[];
+  requiresCustomerRut?: boolean;
   onClose: () => void;
   onSubmit: (values: CheckoutValues) => void | Promise<void>;
 };
@@ -97,49 +129,64 @@ export const PosCheckoutModal = ({
   error,
   hasRetained = false,
   hasSimple = false,
-  agreements = [],
+  requiresCustomerRut = false,
   onClose,
   onSubmit,
 }: Props) => {
   const prescriptionFields: ActionField[] = hasRetained
     ? [
         {
-          name: "prescriptionCode",
-          label: "Folio / N° de receta retenida",
-          required: true,
-        },
-        {
           name: "prescriptionFormat",
           label: "Formato de receta",
           type: "select",
           required: true,
+          hint: "Indica si la receta es en papel (se debe timbrar y archivar) o digital con folio/QR.",
           options: [
             { value: "PHYSICAL", label: "Física retenida" },
             { value: "DIGITAL", label: "Digital / Electrónica" },
           ],
         },
         {
+          name: "prescriptionCode",
+          label: "Folio / N° de receta",
+          requiredIf: isElectronicPrescription,
+          validate: (value, values) =>
+            isElectronicPrescription(values) &&
+            /^S\/N$/i.test(String(value).trim())
+              ? "Ingresa el folio real de la receta electrónica; S/N solo se admite para recetas físicas."
+              : null,
+          hint: "Ingresa el código o folio de la receta electrónica. Si es física y no tiene folio, déjalo en blanco o ingresa S/N.",
+        },
+        {
+          name: "prescriptionIssuedAt",
+          label: "Fecha de emisión de la receta",
+          type: "date",
+          required: true,
+          validate: validatePrescriptionIssueDate,
+          hint: "Fecha escrita por el médico. La receta retenida tiene una vigencia máxima de 30 días corridos.",
+        },
+        {
           name: "prescriptionPatientRut",
           label: "RUT de quien retira / paciente",
           required: true,
+          hint: "RUT de la persona que retira el medicamento en mesón. Escríbelo sin puntos; el guion se agrega solo.",
         },
         {
           name: "prescriptionPatientName",
           label: "Nombre de quien retira / paciente",
           required: true,
+          hint: "Nombre y apellido de quien retira el medicamento (debe coincidir con su cédula de identidad).",
         },
         {
           name: "prescriptionPrescriberName",
           label: "Nombre del médico / prescriptor",
           required: true,
+          hint: "Nombre completo del profesional que firma la receta (revisar timbre o encabezado).",
         },
         {
           name: "prescriptionPrescriberRut",
           label: "RUT del prescriptor (opcional)",
-        },
-        {
-          name: "prescriptionPrescriberLicense",
-          label: "Registro / Colegio Médico (opcional)",
+          hint: "RUT del médico si aparece en el timbre o receta. Escríbelo sin puntos.",
         },
       ]
     : [];
@@ -147,44 +194,27 @@ export const PosCheckoutModal = ({
   const fields: ActionField[] = [
     ...checkoutFieldsBase.slice(0, 2),
     ...prescriptionFields,
-    ...(agreements.length > 0
-      ? [
-          {
-            name: "agreementId",
-            label: "Convenio Isapre / Seguro (opcional)",
-            type: "select" as const,
-            options: [
-              { value: "", label: "Sin convenio" },
-              ...agreements.map((a) => ({
-                value: a.id,
-                label: `${a.name} (${Number(a.discountPercent)}% dcto${
-                  a.maxCoverageAmount !== null
-                    ? `, tope ${clp.format(Number(a.maxCoverageAmount))}`
-                    : ""
-                })`,
-              })),
-            ],
-          },
-        ]
-      : []),
-    ...checkoutFieldsBase.slice(2),
+    ...checkoutFieldsBase.slice(2).map((field) =>
+      field.name === "customerRut"
+        ? {
+            ...field,
+            requiredIf: (values: FormValuesMap) =>
+              isInvoice(values) || requiresCustomerRut,
+            showIf: (values: FormValuesMap) =>
+              isInvoice(values) || requiresCustomerRut,
+          }
+        : field,
+    ),
   ];
-  const description = (values: Record<string, unknown>) => {
-    const agreement = agreements.find((item) => item.id === values.agreementId);
-    if (!agreement) {
-      return `Total a pagar: ${clp.format(total)} · Venta de mostrador sin datos personales (salvo factura).`;
-    }
-
-    const percent = Number(agreement.discountPercent);
-    const rawDiscount = Math.round((total * percent) / 100);
-    const cap =
-      agreement.maxCoverageAmount === null
-        ? total
-        : Math.round(Number(agreement.maxCoverageAmount));
-    const appliedDiscount = Math.max(0, Math.min(rawDiscount, cap, total));
-
-    return `Subtotal: ${clp.format(total)} · Descuento del convenio: -${clp.format(appliedDiscount)} · Total a pagar: ${clp.format(total - appliedDiscount)}.`;
-  };
+  const description = `Total a pagar: ${new Intl.NumberFormat("es-CL", {
+    style: "currency",
+    currency: "CLP",
+    maximumFractionDigits: 0,
+  }).format(total)} · ${
+    hasRetained
+      ? "Completa los datos de la receta retenida."
+      : "Venta de mostrador sin datos personales (salvo factura)."
+  }`;
   const banner = hasRetained ? (
     <div className="pos-checkout-alert pos-checkout-alert--retained" role="alert">
       <AlertOctagon size={24} className="pos-checkout-alert__icon" />

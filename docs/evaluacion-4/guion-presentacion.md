@@ -53,8 +53,9 @@ que el proyecto fue académico y de equipo.
 
 9. **Brecha frente al informe inicial**  
    DTE/SII, ISP oficial, recetas con saldo, integración con Isapre/Cenabast y AWS
-   están pendientes. Hay un módulo interno de convenios con descuento y tope, pero
-   no valida elegibilidad ni copago. El informe proponía DTE e ISP en la Fase 1;
+   están pendientes. El sistema incluye un catálogo referencial de convenios y
+   aplica la tasa configurada al total de venta; las tasas parten en 0% y no se
+   valida afiliación ni copago. El informe proponía DTE e ISP en la Fase 1;
    convenios, saldos, Cenabast y exportaciones en la Fase 2. Reconocer esta
    diferencia sin presentar lo pendiente como función disponible.
 
@@ -115,10 +116,11 @@ registra paciente/prescriptor ni valida vigencia o saldo. Esa capacidad requiere
 un diseño y una revisión normativa aparte.
 
 **¿Los descuentos corresponden a convenios Isapre o Cenabast?**  
-Parcialmente. El módulo de convenios registra descuento porcentual y tope por
-venta, y el POS lo aplica si se selecciona. No valida elegibilidad, copago,
-precio máximo ni se conecta con Isapre o Cenabast; el descuento manual sigue
-siendo independiente y no debe presentarse como liquidación de convenio.
+El catálogo permite administrar reglas por producto o categoría y topes
+mensuales por RUT. Las tasas iniciales son configuración interna solicitada,
+no una confirmación de acuerdos vigentes. No valida afiliación, copago ni
+precio máximo, y no se conecta con Isapre, seguros o Cenabast; no debe
+presentarse como liquidación de beneficios externos.
 
 **¿Cómo evita vender un producto vencido?**  
 El backend procesa lotes vencidos, los bloquea y deja el stock en cero antes de

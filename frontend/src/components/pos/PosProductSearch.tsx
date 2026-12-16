@@ -24,7 +24,7 @@ export type PosProduct = {
   prescriptionType: SaleCondition;
   productType: string;
   isActive: boolean;
-  category?: { name: string } | null;
+  category?: { id: string; name: string } | null;
 };
 
 type Props = {

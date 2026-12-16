@@ -2,10 +2,12 @@
 
 API REST para la gestión comercial de una farmacia privada. **No incluye
 gestión clínica**: no existen pacientes, médicos, laboratorios, recetas médicas,
-CESFAM, GES/AUGE ni fichas clínicas. Incluye un módulo interno de convenios con
-descuento y tope, que no es una integración con Isapre/Cenabast ni calcula
-copagos. Las ventas de mostrador no solicitan RUT ni datos personales del
-cliente.
+CESFAM, GES/AUGE ni fichas clínicas. Incluye un catálogo referencial de
+instituciones de previsión y seguros de Chile. Los convenios usan reglas por
+producto o categoría, con topes por venta y, cuando se configura, un saldo
+mensual por RUT. Las tasas iniciales solicitadas son parametrización interna y
+no acreditan contratos o beneficios vigentes. El POS valida el formato del RUT,
+pero no verifica afiliación ni se integra con Isapres, seguros o Cenabast.
 
 ## Stack
 
@@ -153,7 +155,7 @@ tener esos permisos, el middleware `authenticate` rechaza cualquier
 | `/api/cash` | Apertura, cierre y movimientos de caja |
 | `/api/sales` | POS, ventas, anulación y comprobantes internos (sin integración SII) |
 | `/api/controlled-drugs` | Registro interno de productos controlados (solo lectura; sin integración ISP) |
-| `/api/agreements` | Convenios internos, vigencia, descuento y tope (sin integración Isapre/Cenabast) |
+| `/api/agreements` | Catálogo, reglas de descuento por producto/categoría, vigencia, topes por venta/mes y cotización previa (sin validación de afiliación ni integración externa) |
 | `/api/reports` | Reportes, exportaciones y bitácora |
 | `/api/settings` | Configuración general |
 

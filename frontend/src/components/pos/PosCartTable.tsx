@@ -25,6 +25,7 @@ export type PosCartItem = {
   product: PosProduct;
   quantity: number;
   discountAmount: number;
+  manualDiscountAmount: number;
   stock: number;
   maxQuantity: number;
   /** Condición de venta confirmada por el cajero. */
@@ -33,11 +34,31 @@ export type PosCartItem = {
   validator: PosValidator | null;
 };
 
+export type PosAgreementOption = {
+  id: string;
+  code: string;
+  name: string;
+  requiresRutValidation: boolean;
+  monthlyCoverageLimit: number | string | null;
+  productRules: Array<{ requiresRutValidation: boolean }>;
+};
+
 type Props = {
   cart: PosCartItem[];
   units: number;
   total: number;
+  agreementDiscount: number;
+  monthlyRemaining: number | null;
+  quoteLoading: boolean;
+  quoteError: string;
+  quoteReady: boolean;
+  requiresAgreementRut: boolean;
+  customerRut: string;
   hasOpenCash: boolean;
+  agreements: PosAgreementOption[];
+  selectedAgreementId: string;
+  onCustomerRutChange: (rut: string) => void;
+  onAgreementChange: (agreementId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onUpdateDiscount: (productId: string, discountAmount: number) => void;
   onRemoveItem: (productId: string) => void;
@@ -55,7 +76,18 @@ export const PosCartTable = ({
   cart,
   units,
   total,
+  agreementDiscount,
+  monthlyRemaining,
+  quoteLoading,
+  quoteError,
+  quoteReady,
+  requiresAgreementRut,
+  customerRut,
   hasOpenCash,
+  agreements,
+  selectedAgreementId,
+  onCustomerRutChange,
+  onAgreementChange,
   onUpdateQuantity,
   onUpdateDiscount,
   onRemoveItem,
@@ -109,6 +141,50 @@ export const PosCartTable = ({
           <span>
             <strong>Receta médica requerida:</strong> verifique la receta antes de despachar.
           </span>
+        </div>
+      ) : null}
+
+      <label className="pos-cart-item__discount">
+        <span>Beneficio aplicado al total de la venta</span>
+        <select
+          value={selectedAgreementId}
+          onChange={(event) => onAgreementChange(event.target.value)}
+        >
+          <option value="">Sin convenio</option>
+          {agreements.map((agreement) => (
+            <option key={agreement.id} value={agreement.id}>
+              {agreement.name} · {agreement.productRules.length} regla(s)
+            </option>
+          ))}
+        </select>
+      </label>
+      {selectedAgreementId && requiresAgreementRut ? (
+        <label className="pos-agreement-rut">
+          <span>RUT del cliente para este convenio</span>
+          <input
+            type="text"
+            value={customerRut}
+            onChange={(event) => onCustomerRutChange(event.target.value)}
+            placeholder="12345678-5"
+            autoComplete="off"
+          />
+          <small>Se verifica el formato del RUT, no la afiliación institucional.</small>
+        </label>
+      ) : null}
+      {selectedAgreementId ? (
+        <p className="pos-cart-item__agreement-note">
+          El descuento se calcula por producto o categoría después de los
+          descuentos manuales.{" "}
+          {quoteLoading
+            ? "Calculando el beneficio..."
+            : monthlyRemaining !== null
+              ? `Saldo mensual disponible antes de esta venta: ${clp.format(monthlyRemaining)}.`
+              : ""}
+        </p>
+      ) : null}
+      {quoteError ? (
+        <div className="pos-cart-item__agreement-error" role="alert">
+          {quoteError}
         </div>
       ) : null}
 
@@ -191,7 +267,9 @@ export const PosCartTable = ({
                 </div>
 
                 <label className="pos-cart-item__discount">
-                  <span>Descuento total de esta línea (CLP)</span>
+                  <span>
+                    Descuento manual de esta línea (CLP)
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -255,6 +333,12 @@ export const PosCartTable = ({
             <span>Productos en venta</span>
             <strong>{units} unidad(es)</strong>
           </div>
+          {agreementDiscount > 0 ? (
+            <div>
+              <span>Descuento del convenio</span>
+              <strong>-{clp.format(agreementDiscount)}</strong>
+            </div>
+          ) : null}
           <div className="pos-v2__total">
             <span>Total a cobrar</span>
             <strong>{clp.format(total)}</strong>
@@ -268,13 +352,17 @@ export const PosCartTable = ({
                 ? "pos-v2__checkout--simple"
                 : "pos-v2__checkout--free"
           }`}
-          disabled={!cart.length || !hasOpenCash}
+          disabled={!cart.length || !hasOpenCash || !quoteReady}
           onClick={onOpenCheckout}
         >
           <ReceiptText size={18} />
           <span>
             {!hasOpenCash
               ? "Abrir caja para cobrar"
+              : selectedAgreementId && !quoteReady
+                ? quoteLoading
+                  ? "Calculando convenio..."
+                  : "Revisa los datos del convenio"
               : hasRetained
                 ? "Cobrar venta con receta retenida"
                 : hasSimple

@@ -85,6 +85,11 @@ const productInclude = {
   category: true,
 } as const;
 
+const agreementMedicineCategoryCodes = new Set([
+  "CONVENIO_GENERICO",
+  "CONVENIO_MARCA",
+]);
+
 const validateCategory = async (categoryId: string | undefined) => {
   if (!categoryId) return;
 
@@ -94,6 +99,34 @@ const validateCategory = async (categoryId: string | undefined) => {
 
   if (!category || !category.isActive) {
     throw new ApiError(400, "La categoría no existe o está inactiva");
+  }
+};
+
+const validateMedicineAgreementCategory = async (
+  productType: ProductCreate["productType"] | ProductUpdate["productType"],
+  categoryId: string | undefined,
+) => {
+  if (productType !== "MEDICINE") return;
+
+  const category = categoryId
+    ? await prisma.category.findUnique({
+        where: { id: categoryId },
+        select: { code: true, isActive: true },
+      })
+    : null;
+
+  if (!category || !category.isActive) {
+    throw new ApiError(
+      400,
+      "Selecciona una categoría activa para este medicamento",
+    );
+  }
+
+  if (!agreementMedicineCategoryCodes.has(category.code)) {
+    throw new ApiError(
+      400,
+      "Clasifica el medicamento como Genéricos y bioequivalentes o Medicamentos de marca para aplicar convenios",
+    );
   }
 };
 
@@ -214,7 +247,16 @@ export const getProduct = async (id: string) => {
 };
 
 export const createProduct = async (input: ProductCreate) => {
+  const productType = input.productType ?? "MEDICINE";
+  if (productType === "MEDICINE" && !input.categoryId) {
+    throw new ApiError(
+      400,
+      "Clasifica el medicamento como Genéricos y bioequivalentes o Medicamentos de marca para aplicar convenios",
+    );
+  }
+
   const categoryId = await resolveDefaultCategoryId(input.categoryId);
+  await validateMedicineAgreementCategory(productType, categoryId);
   const sku = input.sku?.trim() || (await generateUniqueSku());
 
   return prisma.product.create({
@@ -222,7 +264,7 @@ export const createProduct = async (input: ProductCreate) => {
       ...input,
       sku,
       categoryId,
-      productType: input.productType ?? "MEDICINE",
+      productType,
       purchasePrice: input.purchasePrice ?? null,
     },
     include: productInclude,
@@ -230,8 +272,14 @@ export const createProduct = async (input: ProductCreate) => {
 };
 
 export const updateProduct = async (id: string, input: ProductUpdate) => {
-  await getProduct(id);
+  const existing = await getProduct(id);
   await validateCategory(input.categoryId);
+
+  const productType = input.productType ?? existing.productType;
+  const categoryId = input.categoryId ?? existing.categoryId;
+  if (input.categoryId !== undefined || input.productType === "MEDICINE") {
+    await validateMedicineAgreementCategory(productType, categoryId);
+  }
 
   return prisma.product.update({
     where: { id },
